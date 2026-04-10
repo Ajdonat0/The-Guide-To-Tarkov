@@ -1,0 +1,41 @@
+import sys
+from PyQt5.QtWidgets import QApplication, QMainWindow, QProgressBar, QWidget, QVBoxLayout
+
+class MainWindow(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Progress Bar")
+        self.setGeometry(100, 100, 400, 100)
+
+        central = QWidget()
+        self.setCentralWidget(central)
+        layout = QVBoxLayout(central)
+
+        self.progress = QProgressBar()
+        self.progress.setMinimum(0)
+        self.progress.setMaximum(100)
+        self.progress.setValue(65)
+
+        # This forces Qt to render its OWN progress bar,
+        # bypassing the broken QMacStyle renderer on macOS
+        self.progress.setStyleSheet("""
+            QProgressBar {
+                border: 1px solid #aaa;
+                border-radius: 4px;
+                background-color: #f0f0f0;
+                height: 20px;
+                text-align: center;
+            }
+            QProgressBar::chunk {
+                background-color: #4CAF50;
+                border-radius: 4px;
+            }
+        """)
+
+        layout.addWidget(self.progress)
+
+if __name__ == "__main__":
+    app = QApplication(sys.argv)
+    window = MainWindow()
+    window.show()
+    sys.exit(app.exec_())
