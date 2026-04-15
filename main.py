@@ -2,13 +2,25 @@ import sys
 from PyQt5.QtGui import QPalette, QColor, QPixmap
 
 from PyQt5.QtWidgets import *
-from PyQt5.QtCore import QRect, Qt, QSize
-
+from PyQt5.QtCore import QRect, Qt, QSize, QThread, pyqtSignal, QObject
 
 from layout_colorwidget import Color
+import db_manager
+from task_detail_dialog import TaskDetailDialog
+
+# Seeds the database
+class SeedWorker(QObject):
+    #Runs the DB Manager in the background 
+    finished = pyqtSignal(int, int)   # master_count, client_count
+    error    = pyqtSignal(str)
+
+    def run(self):
+    
+            m, c = db_manager.seed_database(force=False)
+            self.finished.emit(m, c)
+
 
 class UserInterface(QWidget):
-    
     #Travel from Screen to Screen
     def display_traverse(self, index): 
         self.traverse_action.setCurrentIndex(index)
@@ -35,7 +47,31 @@ class UserInterface(QWidget):
         self.menu.addWidget(self.mainMenu)
         self.menu.addWidget(self.dataMenu)
 
+        
+        self._start_seed_worker()
 
+    # DB seeding
+    def _start_seed_worker(self):
+        self._seed_thread = QThread()
+        self._seed_worker = SeedWorker()
+        self._seed_worker.moveToThread(self._seed_thread)
+
+        self._seed_thread.started.connect(self._seed_worker.run)
+        self._seed_worker.finished.connect(self._on_seed_done)
+        self._seed_worker.error.connect(self._on_seed_error)
+        self._seed_worker.finished.connect(self._seed_thread.quit)
+        self._seed_worker.error.connect(self._seed_thread.quit)
+
+        self._seed_thread.start()
+
+    def _on_seed_done(self, master_count, client_count):
+        print(f"[DB] Seed complete — master: {master_count}, client: {client_count}")
+        self._load_tasks_from_db()
+        self._refresh_dashboard_stats()
+
+    def _on_seed_error(self, msg):
+        print(f"[DB] Seed error: {msg}")
+        
     # Main menu construction
     def mainMenuUi(self): 
         self.setWindowTitle("The Guide to Tarkov: Main Menu")
@@ -52,55 +88,23 @@ class UserInterface(QWidget):
     def dataMenuUi(self):
 
         self.dataMenuUi_layout = QGridLayout()
-
         self.dataMenu.setFixedSize(self.width, self.height)
         self.backToMainMenuButton = QPushButton("Back to main menu")
         self.backToMainMenuButton.setGeometry(QRect(10, 10, 200, 30))
         self.backToMainMenuButton.setFixedSize(200, 30)
-        player_lvl = 65
-        lvl_logo_display  = QLabel()
-        lvl_display = QLabel("Player Level: " + str(player_lvl))
+        try:
+            user = db_manager.get_user()
+            player_lvl = user.get("level", 1)
+            username = user.get("username", "null")
+        except Exception:
+            player_lvl = 1
 
-
-        if(player_lvl < 5):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/bear_logo_1.webp'))
-        elif(player_lvl >= 5 and player_lvl < 10):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_2'))
-        elif(player_lvl >= 10 and player_lvl < 15):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_3'))
-        elif(player_lvl >= 15 and player_lvl < 20):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_4'))
-        elif(player_lvl >= 20 and player_lvl < 25):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_5'))
-        elif(player_lvl >= 25 and player_lvl < 30):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_6'))
-        elif(player_lvl >= 30 and player_lvl < 35):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_7'))
-        elif(player_lvl >= 35 and player_lvl < 40):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_8'))
-        elif(player_lvl >= 40 and player_lvl < 45):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_9'))
-        elif(player_lvl >= 45 and player_lvl < 50):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_10'))
-        elif(player_lvl >= 50 and player_lvl < 55):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_11'))
-        elif(player_lvl >= 55 and player_lvl < 60):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_12'))
-        elif(player_lvl >= 60 and player_lvl < 65):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_13'))
-        elif(player_lvl >= 65 and player_lvl < 70):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_14'))
-        elif(player_lvl >= 70 and player_lvl < 75):
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_15'))
-        else: 
-            lvl_logo_display.setPixmap(QPixmap('/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/lvl_logo_16'))
-
-
-
-
-
-
-
+        
+        self.lvl_logo_display = QLabel()
+        self.lvl_display = QLabel(str(username) + " Level: " + str(player_lvl))
+        lvl_logo_display = self.lvl_logo_display
+        lvl_display = self.lvl_display
+        self._update_level_display(player_lvl)
         self.sideBarButtons = QListWidget()
         self.sideBarButtons.setGeometry(QRect(10,100,200,30))
         self.sideBarButtons.setFixedWidth(200)
@@ -108,9 +112,8 @@ class UserInterface(QWidget):
         self.sideBarButtons.insertItem(1,"Story Chapters")
         self.sideBarButtons.insertItem(2,"Tasks")
         self.sideBarButtons.insertItem(3,"User")
-        
-        
         self.sideBarButtons.setUniformItemSizes(True)
+
         # I hate styling so much 
         self.sideBarButtons.setStyleSheet("""
             QListWidget {
@@ -133,11 +136,7 @@ class UserInterface(QWidget):
             color: #ffffff;
         }
 """)
-
-
-        
         self.sideBarButtons.currentRowChanged.connect(self.display_traverse)
-
         sidebar_height = self.height  
         num_items = self.sideBarButtons.count()
         item_height = 70  #I cannot for the life of me get the bars to change dynamically for the window size so it is satying fixed 
@@ -145,7 +144,6 @@ class UserInterface(QWidget):
         for i in range(self.sideBarButtons.count()):
             item = self.sideBarButtons.item(i)
             item.setSizeHint(QSize(200, item_height))
-
 
         #CReating each screen so it is done once and you dont need to remake it every time.
         self.dashboard_container = QWidget()
@@ -175,7 +173,6 @@ class UserInterface(QWidget):
         self.sideBarButtons_left_layout.addWidget(lvl_logo_display)
         self.sideBarButtons_left_layout.addWidget(lvl_display)
 
-
         #Add everyhting together 
         self.sideBarButtons_left_layout.addWidget(self.sideBarButtons)
         self.dataMenuUi_layout.addLayout(self.sideBarButtons_left_layout,0,0,1,1)
@@ -200,9 +197,10 @@ class UserInterface(QWidget):
         tasks_label.setAlignment(Qt.AlignCenter)
         self.tasksProgressBar = QProgressBar()
         self.tasksProgressBar.setRange(0, 485)
-        self.tasksProgressBar.setValue(245) #Replaced with dataase value 
+        self.tasksProgressBar.setValue(0)
         tasks_counter = QLabel(f"{self.tasksProgressBar.value()} / {self.tasksProgressBar.maximum()}")
         tasks_counter.setAlignment(Qt.AlignCenter)
+        self.tasks_counter_label = tasks_counter   # keep ref for live updates
         top_left.addWidget(tasks_label)
         top_left.addWidget(self.tasksProgressBar)
         top_left.addWidget(tasks_counter)
@@ -213,9 +211,10 @@ class UserInterface(QWidget):
         objectives_label.setAlignment(Qt.AlignCenter)
         self.objectivesProgressBar = QProgressBar()
         self.objectivesProgressBar.setRange(0, 1458)
-        self.objectivesProgressBar.setValue(80) #Replaced with dataase value 
+        self.objectivesProgressBar.setValue(0)
         objectives_counter = QLabel(f"{self.objectivesProgressBar.value()} / {self.objectivesProgressBar.maximum()}")
         objectives_counter.setAlignment(Qt.AlignCenter)
+        self.objectives_counter_label = objectives_counter
         top_right.addWidget(objectives_label)
         top_right.addWidget(self.objectivesProgressBar)
         top_right.addWidget(objectives_counter)
@@ -223,17 +222,17 @@ class UserInterface(QWidget):
         top_section.addLayout(top_left)
         top_section.addLayout(top_right)
 
-
-        #Cant finish until I make user screen and Story Chaoters Screen so the user can select ending wanted.
+        #Cant finish until I make Story Chaoters Screen so the user can select ending wanted.
         #KAppa progression 
         kappa_section = QVBoxLayout()
         kappa_label = QLabel("Kappa Progression")
         kappa_label.setAlignment(Qt.AlignCenter)
         self.kappaProgressBar = QProgressBar()
         self.kappaProgressBar.setRange(0, 257) 
-        self.kappaProgressBar.setValue(40) #Replaced with dataase value 
+        self.kappaProgressBar.setValue(0)
         kappa_counter = QLabel(f"{self.kappaProgressBar.value()} / {self.kappaProgressBar.maximum()}")
         kappa_counter.setAlignment(Qt.AlignCenter)
+        self.kappa_counter_label = kappa_counter
         kappa_section.addWidget(kappa_label)
         kappa_section.addWidget(self.kappaProgressBar)
         kappa_section.addWidget(kappa_counter)
@@ -251,24 +250,10 @@ class UserInterface(QWidget):
         ending_section.addWidget(self.endingProgressBar)
         ending_section.addWidget(ending_counter)
 
-    # Total Grame progress: Tbh Dont know how to track atm and is a nice to have at this point. 
-    #    total_section = QVBoxLayout()
-    #    total_label = QLabel("Game Progress (Total)")
-    #    total_label.setAlignment(Qt.AlignCenter)
-    #    self.totalProgressBar = QProgressBar()
-    #    self.totalProgressBar.setRange(0, 100)
-    #    self.totalProgressBar.setValue(50)
-    #    total_counter = QLabel(f"{self.totalProgressBar.value()} / {self.totalProgressBar.maximum()}")
-    #    total_counter.setAlignment(Qt.AlignCenter)
-    #    total_section.addWidget(total_label)
-    #    total_section.addWidget(self.totalProgressBar)
-    #    total_section.addWidget(total_counter)
-
         #Add all of the sections of the Dashboard rtogether 
         self.dashboard_layout.addLayout(top_section)
         self.dashboard_layout.addLayout(kappa_section)
         self.dashboard_layout.addLayout(ending_section)
-    #   self.dashboard_layout.addLayout(total_section)
 
     #More god damned styling so I can have each progress bar colored. I hate myself. 
         self.tasksProgressBar.setTextVisible(False)
@@ -276,49 +261,60 @@ class UserInterface(QWidget):
             QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
             QProgressBar::chunk { background-color: #c4a456; border-radius: 4px; }
         """)
-
         self.objectivesProgressBar.setTextVisible(False)
         self.objectivesProgressBar.setStyleSheet("""
             QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
             QProgressBar::chunk { background-color: #2980b9; border-radius: 4px; }
         """)
-
         self.kappaProgressBar.setTextVisible(False)
         self.kappaProgressBar.setStyleSheet("""
             QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
             QProgressBar::chunk { background-color: #c0392b; border-radius: 4px; }
         """)
-
         self.endingProgressBar.setTextVisible(False)
         self.endingProgressBar.setStyleSheet("""
            QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
            QProgressBar::chunk { background-color: #8e44ad; border-radius: 4px; }
         """)
 
-        #Game progress bar styling that I have since decided to depricate 
-        #self.totalProgressBar.setTextVisible(False)
-        #self.totalProgressBar.setStyleSheet("""
-        #    QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
-        #    QProgressBar::chunk { background-color: #27ae60; border-radius: 4px; }
-        #""")
-        
         #Add layout tothe containeer 
         self.dashboard_container.setLayout(self.dashboard_layout)    
 
-   
+    def _refresh_dashboard_stats(self):
+        
+        stats = db_manager.get_stats()
+        self.tasksProgressBar.setMaximum(max(stats["total_tasks"], 1))
+        self.tasksProgressBar.setValue(stats["completed_tasks"])
+        self.tasks_counter_label.setText(
+            f"{stats['completed_tasks']} / {stats['total_tasks']}"
+        )
+        self.objectivesProgressBar.setMaximum(max(stats["total_objectives"], 1))
+        self.objectivesProgressBar.setValue(stats["completed_objectives"])
+        self.objectives_counter_label.setText(
+            f"{stats['completed_objectives']} / {stats['total_objectives']}"
+        )
+        self.kappaProgressBar.setMaximum(max(stats["kappa_tasks"], 1))
+        self.kappaProgressBar.setValue(stats["kappa_completed"])
+        self.kappa_counter_label.setText(
+            f"{stats['kappa_completed']} / {stats['kappa_tasks']}"
+        )
 
+            # Mirror to Tasks screen progress bars too
+        self.taskScreenProgressBar.setMaximum(max(stats["total_tasks"], 1))
+        self.taskScreenProgressBar.setValue(stats["completed_tasks"])
+        self.taskScreen_counter_label.setText(f"{stats['completed_tasks']} / {stats['total_tasks']}")
 
+        self.taskKappaProgressBar.setMaximum(max(stats["kappa_tasks"], 1))
+        self.taskKappaProgressBar.setValue(stats["kappa_completed"])
+        self.taskScreen_kappa_label.setText(f"{stats['kappa_completed']} / {stats['kappa_tasks']}")
+        
 
-       
     #Place Holder for now. 
     def storyChaptersUi(self):
-
         self.storyChapters_Layout = QVBoxLayout()
         self.storyChapters_button = QPushButton('Story Chapter Placeholder')
         self.storyChapters_Layout.addWidget(self.storyChapters_button)
         self.story_chapters_container.setLayout(self.storyChapters_Layout)
-
-
 
     def tasksUi(self):
         self.task_layout = QVBoxLayout()
@@ -335,17 +331,17 @@ class UserInterface(QWidget):
         tasks_label.setAlignment(Qt.AlignCenter)
         self.taskScreenProgressBar = QProgressBar()
         self.taskScreenProgressBar.setRange(0, 485)
-        self.taskScreenProgressBar.setValue(245)
+        self.taskScreenProgressBar.setValue(0)
         self.taskScreenProgressBar.setTextVisible(False)
         self.taskScreenProgressBar.setStyleSheet("""
             QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
             QProgressBar::chunk { background-color: #c4a456; border-radius: 4px; }
         """)
-        task_counter = QLabel(f"{self.taskScreenProgressBar.value()} / {self.taskScreenProgressBar.maximum()}")
-        task_counter.setAlignment(Qt.AlignCenter)
+        self.taskScreen_counter_label = QLabel(f"{self.taskScreenProgressBar.value()} / {self.taskScreenProgressBar.maximum()}")
+        self.taskScreen_counter_label.setAlignment(Qt.AlignCenter)
         top_left.addWidget(tasks_label)
         top_left.addWidget(self.taskScreenProgressBar)
-        top_left.addWidget(task_counter)
+        top_left.addWidget(self.taskScreen_counter_label)
 
         # Top Right — Kappa progress
         top_right = QVBoxLayout()
@@ -353,22 +349,21 @@ class UserInterface(QWidget):
         kappa_label.setAlignment(Qt.AlignCenter)
         self.taskKappaProgressBar = QProgressBar()
         self.taskKappaProgressBar.setRange(0, 257)
-        self.taskKappaProgressBar.setValue(40)
+        self.taskKappaProgressBar.setValue(0)
         self.taskKappaProgressBar.setTextVisible(False)
         self.taskKappaProgressBar.setStyleSheet("""
             QProgressBar { border: 2px solid #aaa; border-radius: 4px; background-color: #3a3a3a; height: 20px; }
             QProgressBar::chunk { background-color: #c0392b; border-radius: 4px; }
         """)
-        kappa_counter = QLabel(f"{self.taskKappaProgressBar.value()} / {self.taskKappaProgressBar.maximum()}")
-        kappa_counter.setAlignment(Qt.AlignCenter)
+        self.taskScreen_kappa_label = QLabel(f"{self.taskKappaProgressBar.value()} / {self.taskKappaProgressBar.maximum()}")
+        self.taskScreen_kappa_label.setAlignment(Qt.AlignCenter)
         top_right.addWidget(kappa_label)
         top_right.addWidget(self.taskKappaProgressBar)
-        top_right.addWidget(kappa_counter)
-
+        top_right.addWidget(self.taskScreen_kappa_label)
         top_section.addLayout(top_left)
         top_section.addLayout(top_right)
 
-        # ── FILTER SECTION ────────────────────────────────────────────
+        #Filsters section
         filter_section = QHBoxLayout()
         filter_section.setSpacing(10)
 
@@ -396,7 +391,6 @@ class UserInterface(QWidget):
 
         # Kappa filter
         self.kappaFilter = QCheckBox("Kappa Required Only")
-
         filter_section.addWidget(trader_label)
         filter_section.addWidget(self.traderFilter)
         filter_section.addWidget(map_label)
@@ -415,7 +409,6 @@ class UserInterface(QWidget):
         self.taskListWidget.setColumnWidth(2, 120)
         self.taskListWidget.setColumnWidth(3, 80)
         self.taskListWidget.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
-
         self.taskListWidget.setStyleSheet("""
             QTreeWidget {
                 background-color: #1a1a1a;
@@ -443,46 +436,91 @@ class UserInterface(QWidget):
             }
         """)
 
-        # Placeholder tasks until Datavase is connected
-        placeholder_tasks = [
-            ("Debut", "Prapor", "Customs", "Available", ["Kill 5 scavs on Customs", "Survive and extract"], False),
-            ("Shooting Cans", "Prapor", "Factory", "Locked", ["Shoot 20 cans in Factory"], True),
-            ("Delivery from the Past", "Prapor", "Customs", "Completed", ["Find documents", "Place documents in cache"], False),
-            ("The Punisher Part 1", "Prapor", "Shoreline", "Available", ["Kill 15 scavs on Shoreline"], True),
-            ("Spa Tour Part 1", "Therapist", "Shoreline", "Locked", ["Find all resort marked rooms"], True),
-            ("Health Care Privacy Part 1", "Therapist", "Customs", "Available", ["Find medical docs"], True),
-            ("Shortage", "Therapist", "N/A", "Locked", ["Find medical supplies"], True),
-        ]
-
-        for task_name, trader, map_name, status, objectives, kappa_boolean in placeholder_tasks:
-            parent = QTreeWidgetItem(self.taskListWidget)
-            checkbox = QCheckBox()
-            complete_button = QPushButton("Complete")
-            parent.setText(1, trader)
-            parent.setText(2, map_name)
-            parent.setText(3, status)
-            self.taskListWidget.setItemWidget(parent, 0, self._makeTaskRow(task_name, status))
-            parent.setText(5, str(kappa_boolean))
-            
-            for obj in objectives:
-                child = QTreeWidgetItem(parent)
-                child.setText(0, f"  • {obj}")
-                child.setForeground(0, QColor("#888888"))
-
-        
-
+        # Double click opens the detail dialog
+        self.taskListWidget.itemDoubleClicked.connect(self._on_task_double_clicked)
         self.traderFilter.currentIndexChanged.connect(self.applyFilters)
         self.mapFilter.currentIndexChanged.connect(self.applyFilters)
         self.statusFilter.currentIndexChanged.connect(self.applyFilters)
         self.kappaFilter.stateChanged.connect(self.applyFilters)
-
-
         self.task_layout.addLayout(top_section)
         self.task_layout.addLayout(filter_section)
         self.task_layout.addWidget(self.taskListWidget)
         self.taks_container.setLayout(self.task_layout)
 
+    # Loading tasks from the databse 
+    def _load_tasks_from_db(self):
+        """Clear the task tree and repopulate it from tasks_client."""
+        self.taskListWidget.clear()
+        tasks = db_manager.get_visible_tasks()
+
+        for task in tasks:
+            self._add_task_to_tree(task)
+
+    def _add_task_to_tree(self, task: dict):
+        task_name = task.get("_id", "Unknown")
+        status    = task.get("status", "Locked")
+        kappa     = task.get("kappaRequired", False)
+
+        # Derive trader and map from objectives
+        trader   = task.get("trader", {}).get("name", "Unknown") if "trader" in task else "—"
+        maps_set = set()
+        for obj in task.get("objectives", []):
+            for m in obj.get("maps", []):
+                if m.get("name"):
+                    maps_set.add(m["name"])
+        map_text = ", ".join(sorted(maps_set)) if maps_set else "N/A"
+
+        parent = QTreeWidgetItem(self.taskListWidget)
+        parent.setText(1, trader)
+        parent.setText(2, map_text)
+        parent.setText(3, status)
+        parent.setText(4, task_name)          # hidden column — stable lookup key
+        parent.setText(5, str(kappa))
+
+        # Color completed tasks green
+        if status == "Completed":
+            for col in range(6):
+                parent.setForeground(col, QColor("#27ae60"))
+
+        self.taskListWidget.setItemWidget(parent, 0, self._makeTaskRow(task_name, status))
+
+        # Objective children to the tasks 
+        for obj in task.get("objectives", []):
+            desc    = obj.get("description") or obj.get("type", "—")
+            target  = obj.get("count")
+            current = obj.get("current_count", 0)
+
+            if target is not None:
+                obj_text = f"  • {desc}  [{current}/{target}]"
+            else:
+                obj_text = f"  • {desc}"
+
+            child = QTreeWidgetItem(parent)
+            child.setText(0, obj_text)
+            color = "#27ae60" if obj.get("completed") else "#888888"
+            child.setForeground(0, QColor(color))
+
+    # Task details and completion menu
+    def _on_task_double_clicked(self, item, column):
         
+        # Ignore clicks on objective rows
+        if item.parent() is not None:
+            return
+
+        task_name = item.text(4)   # stored in hidden col 4
+        if not task_name:
+            task_name = item.text(0)   # fallback
+
+        dialog = TaskDetailDialog(task_name, parent=self)
+        dialog.task_updated.connect(self._on_task_updated)
+        dialog.exec_()
+
+    #Refresh takss and progress bars on task completion/Progress
+    def _on_task_updated(self, task_name: str):
+        self._load_tasks_from_db()
+        self._refresh_dashboard_stats()
+
+
     #FIlter functions 
     def applyFilters(self):
         selected_trader = self.traderFilter.currentText()
@@ -492,21 +530,18 @@ class UserInterface(QWidget):
 
         for i in range(self.taskListWidget.topLevelItemCount()):
             item = self.taskListWidget.topLevelItem(i)
-
-            task_name = item.text(0)
-            trader = item.text(1)
-            map_name = item.text(2)
-            status = item.text(3)
+            trader       = item.text(1)
+            map_name     = item.text(2)
+            status       = item.text(3)
             kappa_boolean = item.text(5)
-
             visible = True
 
             # Trader filter
             if selected_trader != "All Traders" and trader != selected_trader:
                 visible = False
 
-            # Map filter
-            if selected_map != "All Maps" and map_name != selected_map:
+            # Map filter (task may cover multiple maps — check contains)
+            if selected_map != "All Maps" and selected_map not in map_name:
                 visible = False
 
             # Status filter
@@ -514,38 +549,224 @@ class UserInterface(QWidget):
                 visible = False
 
             # Kappa filter 
-            if kappa_only:
-                
-                if kappa_boolean != "True":
-                    visible = False
+            if kappa_only and kappa_boolean != "True":
+                visible = False
 
             item.setHidden(not visible)
         
-
-
     #Method for making tasks into items to display
     def _makeTaskRow(self, task_name, status):
         widget = QWidget()
         layout = QHBoxLayout()
         layout.setContentsMargins(2, 2, 2, 2)
-        checkbox = QCheckBox()
-        completetask_button = QPushButton("Complete")
         label = QLabel(task_name)
-        label.setStyleSheet("color: #cccccc;")
-        layout.addWidget(checkbox)
+
+        if status == "Completed":
+            label.setStyleSheet("color: #27ae60;")
+        else:
+            label.setStyleSheet("color: #cccccc;")
+
+        hint = QLabel("(double-click to edit)")
+        hint.setStyleSheet("color: #555; font-size: 10px;")
         layout.addWidget(label)
         layout.addStretch()
+        layout.addWidget(hint)
         widget.setLayout(layout)
         return widget
 
-
-    #Place holder for now as I dont have much time 
+    #user profile screen that loads from DB and saves changes back
     def userUi(self):
 
+        TRADERS = db_manager.TRADERS
+        ENDINGS = db_manager.ENDINGS
         self.user_layout = QVBoxLayout()
-        self.user_button = QPushButton('User Placeholder')
-        self.user_layout.addWidget(self.user_button)
+        self.user_layout.setSpacing(10)
+        self.user_layout.setContentsMargins(16, 16, 16, 16)
+        FIELD_STYLE  = "background-color:#2e2e2e; color:#cccccc; border:1px solid #555; border-radius:3px; padding:3px 6px;"
+        LABEL_STYLE  = "color:#cccccc; font-weight:bold;"
+        SECTION_STYLE= "color:#c4a456; font-size:13px; font-weight:bold;"
+
+        # Section label
+        def section_label(text):
+            lbl = QLabel(text)
+            lbl.setStyleSheet(SECTION_STYLE)
+            return lbl
+
+        # Username saving
+        self.user_layout.addWidget(section_label("Character"))
+        row1 = QHBoxLayout()
+        row1.addWidget(QLabel("Username:"))
+        self.userNameEdit = QLineEdit()
+        self.userNameEdit.setStyleSheet(FIELD_STYLE)
+        self.userNameEdit.setFixedWidth(180)
+        row1.addWidget(self.userNameEdit)
+        row1.addSpacing(20)
+
+        # Level savuing 
+        row1.addWidget(QLabel("Level:"))
+        self.userLevelSpin = QSpinBox()
+        self.userLevelSpin.setRange(1, 79)
+        self.userLevelSpin.setStyleSheet(FIELD_STYLE)
+        self.userLevelSpin.setFixedWidth(60)
+        row1.addWidget(self.userLevelSpin)
+        row1.addSpacing(20)
+
+        # Prestige saving 
+        row1.addWidget(QLabel("Prestige:"))
+        self.userPrestigeSpin = QSpinBox()
+        self.userPrestigeSpin.setRange(0, 99)
+        self.userPrestigeSpin.setStyleSheet(FIELD_STYLE)
+        self.userPrestigeSpin.setFixedWidth(60)
+        row1.addWidget(self.userPrestigeSpin)
+        row1.addStretch()
+        self.user_layout.addLayout(row1)
+
+        #Faction & Ending saving 
+        row2 = QHBoxLayout()
+        row2.addWidget(QLabel("Faction:"))
+        self.userFactionCombo = QComboBox()
+        self.userFactionCombo.addItems(["USEC", "BEAR"])
+        self.userFactionCombo.setStyleSheet(FIELD_STYLE)
+        self.userFactionCombo.setFixedWidth(100)
+        row2.addWidget(self.userFactionCombo)
+        row2.addSpacing(20)
+        row2.addWidget(QLabel("Target Ending:"))
+        self.userEndingCombo = QComboBox()
+
+        for k, v in ENDINGS.items():
+            self.userEndingCombo.addItem(f"{k} — {v}", k)
+
+        self.userEndingCombo.setStyleSheet(FIELD_STYLE)
+        self.userEndingCombo.setFixedWidth(220)
+        row2.addWidget(self.userEndingCombo)
+        row2.addStretch()
+        self.user_layout.addLayout(row2)
+
+        # Trader loyalty levels 
+        self.user_layout.addSpacing(6)
+        self.user_layout.addWidget(section_label("Trader Loyalty Levels"))
+        trader_grid = QGridLayout()
+        trader_grid.setSpacing(8)
+        self.traderSpins = {}
+
+        for i, trader in enumerate(TRADERS):
+            lbl = QLabel(trader + ":")
+            lbl.setStyleSheet(LABEL_STYLE)
+            spin = QSpinBox()
+            spin.setRange(1, 4)
+            spin.setStyleSheet(FIELD_STYLE)
+            spin.setFixedWidth(55)
+            self.traderSpins[trader] = spin
+            col = (i % 4) * 2
+            row = i // 4
+            trader_grid.addWidget(lbl,  row, col)
+            trader_grid.addWidget(spin, row, col + 1)
+
+        self.user_layout.addLayout(trader_grid)
+
+        # Button that actually saves everythinh hopefully.
+        self.user_layout.addSpacing(10)
+        btn_row = QHBoxLayout()
+        self.saveUserBtn = QPushButton("Save Profile")
+        self.saveUserBtn.setFixedWidth(140)
+        self.saveUserBtn.setStyleSheet("""
+            QPushButton {
+                background-color: #c4a456; color: #000; font-weight: bold;
+                border-radius: 4px; padding: 6px 14px;
+            }
+            QPushButton:hover { background-color: #d4b466; }
+        """)
+        self.saveUserBtn.clicked.connect(self._save_user_profile)
+        self.userSaveStatus = QLabel("")
+        self.userSaveStatus.setStyleSheet("color: #27ae60; font-weight: bold;")
+        btn_row.addWidget(self.saveUserBtn)
+        btn_row.addWidget(self.userSaveStatus)
+        btn_row.addStretch()
+        self.user_layout.addLayout(btn_row)
+        self.user_layout.addStretch()
+
+        # Luckily I figured out how to make a style sheet! Now I wont have to do nearly as much styling
+        for lbl in self.user_container.findChildren(QLabel):
+            if not lbl.styleSheet():
+                lbl.setStyleSheet(LABEL_STYLE)
+
         self.user_container.setLayout(self.user_layout)
+
+        # Populate fields from DB
+        self._load_user_profile()
+
+    def _update_level_display(self, level: int):
+        """Update the sidebar logo and level text to match the given level."""
+        BASE = '/Users/home/Downloads/The-Guide-To-Tarkov/The-Guide-To-Tarkov/images/'
+        thresholds = [
+            (5,  BASE + 'bear_logo_1.webp'),
+            (10, BASE + 'lvl_logo_2'),
+            (15, BASE + 'lvl_logo_3'),
+            (20, BASE + 'lvl_logo_4'),
+            (25, BASE + 'lvl_logo_5'),
+            (30, BASE + 'lvl_logo_6'),
+            (35, BASE + 'lvl_logo_7'),
+            (40, BASE + 'lvl_logo_8'),
+            (45, BASE + 'lvl_logo_9'),
+            (50, BASE + 'lvl_logo_10'),
+            (55, BASE + 'lvl_logo_11'),
+            (60, BASE + 'lvl_logo_12'),
+            (65, BASE + 'lvl_logo_13'),
+            (70, BASE + 'lvl_logo_14'),
+            (75, BASE + 'lvl_logo_15'),
+        ]
+        logo_path = BASE + 'lvl_logo_16'   # default: 75+
+        for threshold, path in thresholds:
+            if level < threshold:
+                logo_path = path
+                break
+        self.lvl_logo_display.setPixmap(QPixmap(logo_path))
+        
+        user = db_manager.get_user()
+        username = user.get("username", 1)
+        self.lvl_display.setText(str(username) + " Level: " + str(level))
+
+    def _load_user_profile(self):
+        #Read the user doc from mongo and populate every field
+        user = db_manager.get_user()
+ 
+
+        self.userNameEdit.setText(user.get("username", ""))
+        self.userLevelSpin.setValue(user.get("level", 1))
+        self.userPrestigeSpin.setValue(user.get("prestige", 0))
+
+        faction = user.get("faction", "USEC")
+        idx = self.userFactionCombo.findText(faction)
+        if idx >= 0:
+            self.userFactionCombo.setCurrentIndex(idx)
+
+        ending = user.get("ending", 1)
+        for i in range(self.userEndingCombo.count()):
+            if self.userEndingCombo.itemData(i) == ending:
+                self.userEndingCombo.setCurrentIndex(i)
+                break
+
+        traders = user.get("traders", {})
+        for trader, spin in self.traderSpins.items():
+            spin.setValue(traders.get(trader, 1))
+
+    def _save_user_profile(self):
+        #Collect data and write them to Mongo
+        traders = {t: spin.value() for t, spin in self.traderSpins.items()}
+  
+        db_manager.save_user(
+            username = self.userNameEdit.text().strip(),
+            level    = self.userLevelSpin.value(),
+            faction  = self.userFactionCombo.currentText(),
+            prestige = self.userPrestigeSpin.value(),
+            ending   = self.userEndingCombo.currentData(),
+            traders  = traders,
+        )
+        self._update_level_display(self.userLevelSpin.value())
+        self.userSaveStatus.setText("Saved ✔")
+        from PyQt5.QtCore import QTimer
+        QTimer.singleShot(2000, lambda: self.userSaveStatus.setText(""))
+
     
 
 
@@ -554,13 +775,9 @@ class UserInterface(QWidget):
 class MainWindow(QMainWindow, UserInterface):
 
     def __init__(self):
-
         super(MainWindow, self).__init__()
-
         self.setWindowTitle("The Guide to Tarkov")
-
         self.setUpUserInterface(self)
-
         self.backToMainMenuButton.clicked.connect(self.menueWindow)
         self.dashBoardScreenButton.clicked.connect(self.dataMenuWindow)
 
@@ -574,11 +791,5 @@ if __name__ == "__main__":
     app = QApplication(sys.argv)
     
     M = MainWindow()
+    
     sys.exit(app.exec())
-
-
-
-
-
-
-
