@@ -300,7 +300,7 @@ def get_stats() -> dict:
 
 #User profile
 #List of traders 
-TRADERS = ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger", "Lightkeeper"]
+TRADERS = ["Prapor", "Therapist", "Skier", "Peacekeeper", "Mechanic", "Ragman", "Jaeger", "Lightkeeper", "Ref"]
 
 #List of endings.
 ENDINGS = {

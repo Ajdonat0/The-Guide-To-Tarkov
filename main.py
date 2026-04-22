@@ -372,7 +372,7 @@ class UserInterface(QWidget):
         self.traderFilter = QComboBox()
         self.traderFilter.addItems([
             "All Traders", "Prapor", "Therapist", "Skier", "Peacekeeper",
-            "Mechanic", "Ragman", "Jaeger", "Fence", "Lightkeeper"
+            "Mechanic", "Ragman", "Jaeger", "Fence", "Lightkeeper", "Ref"
         ])
 
         # Map filter
