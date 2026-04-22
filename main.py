@@ -380,7 +380,7 @@ class UserInterface(QWidget):
         self.mapFilter = QComboBox()
         self.mapFilter.addItems([
             "All Maps", "Customs", "Factory", "Woods", "Shoreline",
-            "Interchange", "Reserve", "Labs", "Lighthouse", "Streets of Tarkov",
+            "Interchange", "Reserve", "The Lab", "Labyrinth", "Lighthouse", "Streets of Tarkov",
             "Ground Zero", "N/A"
         ])
 
