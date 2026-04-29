@@ -6,6 +6,7 @@ from PyQt5.QtCore import QRect, Qt, QSize, QThread, pyqtSignal, QObject
 
 from layout_colorwidget import Color
 import db_manager
+from story_node_detail_dialog import StoryNodeDetailDialog
 from task_detail_dialog import TaskDetailDialog
 
 # Seeds the database
@@ -16,8 +17,8 @@ class SeedWorker(QObject):
 
     def run(self):
     
-            m, c = db_manager.seed_database(force=False)
-            self.finished.emit(m, c)
+            m, c = db_manager.seed_database(force=False) # Set flase to tru if you want to wipe everyhting and reseed. 
+            self.finished.emit(m, c) # Master and client records respectivly 
 
 
 class UserInterface(QWidget):
@@ -50,19 +51,19 @@ class UserInterface(QWidget):
         
         self._start_seed_worker()
 
-    # DB seeding
+    # DB seeding, this was surprisingly annoying to do.
     def _start_seed_worker(self):
         self._seed_thread = QThread()
         self._seed_worker = SeedWorker()
-        self._seed_worker.moveToThread(self._seed_thread)
+        self._seed_worker.moveToThread(self._seed_thread) #transfers ownership 
 
-        self._seed_thread.started.connect(self._seed_worker.run)
+        self._seed_thread.started.connect(self._seed_worker.run) # starts 
         self._seed_worker.finished.connect(self._on_seed_done)
         self._seed_worker.error.connect(self._on_seed_error)
-        self._seed_worker.finished.connect(self._seed_thread.quit)
-        self._seed_worker.error.connect(self._seed_thread.quit)
+        self._seed_worker.finished.connect(self._seed_thread.quit)# Stops the thread loop
+        self._seed_worker.error.connect(self._seed_thread.quit) 
 
-        self._seed_thread.start()
+        self._seed_thread.start() # launches the thread 
 
     def _on_seed_done(self, master_count, client_count):
         print(f"[DB] Seed complete — master: {master_count}, client: {client_count}")
@@ -309,13 +310,258 @@ class UserInterface(QWidget):
         self.taskScreen_kappa_label.setText(f"{stats['kappa_completed']} / {stats['kappa_tasks']}")
         
 
-    #Place Holder for now. 
     def storyChaptersUi(self):
-        self.storyChapters_Layout = QVBoxLayout()
-        self.storyChapters_button = QPushButton('Story Chapter Placeholder')
-        self.storyChapters_Layout.addWidget(self.storyChapters_button)
-        self.story_chapters_container.setLayout(self.storyChapters_Layout)
+        """Story Chapters screen — progress bar at top, chapter selector on the left,
+        node list on the right.  Mirrors the task screen layout but simpler."""
+ 
+        # ── Known chapters.  Add new names here as you create chapter docs in the DB. ──
+        self._story_chapter_names = ["Tour", "They are already here.","Accidential Witness","Batya","Blue Fire","Falling Skies","The Labyrinth","The Ticket","The Unheard"]
+ 
+        outer_layout = QVBoxLayout()
+        outer_layout.setSpacing(8)
+        outer_layout.setContentsMargins(10, 10, 10, 10)
+ 
+        # ── Ending progression bar (top) ──────────────────────────────────────────────
+        bar_section = QVBoxLayout()
+        bar_label = QLabel("Ending Progression")
+        bar_label.setAlignment(Qt.AlignCenter)
+ 
+        self.storyProgressBar = QProgressBar()
+        self.storyProgressBar.setRange(0, 1)   # updated once chapters load
+        self.storyProgressBar.setValue(0)
+        self.storyProgressBar.setTextVisible(False)
+        self.storyProgressBar.setStyleSheet("""
+            QProgressBar { border: 2px solid #aaa; border-radius: 4px;
+                           background-color: #3a3a3a; height: 20px; }
+            QProgressBar::chunk { background-color: #8e44ad; border-radius: 4px; }
+        """)
+        self.story_counter_label = QLabel("0 / 0")
+        self.story_counter_label.setAlignment(Qt.AlignCenter)
+ 
+        bar_section.addWidget(bar_label)
+        bar_section.addWidget(self.storyProgressBar)
+        bar_section.addWidget(self.story_counter_label)
+        outer_layout.addLayout(bar_section)
+ 
+        # Sectionioned divider so everything looks nice hopefully 
+        div = QFrame()
+        div.setFrameShape(QFrame.HLine)
+        div.setStyleSheet("color: #444;")
+        outer_layout.addWidget(div)
+ 
+        # Horizontal Chapter select box 
+        chapter_bar = QHBoxLayout()
+        chapter_bar.setSpacing(6)
 
+        chapter_label = QLabel("Chapter:")
+        chapter_label.setStyleSheet("color: #cccccc; font-weight: bold;")
+        chapter_bar.addWidget(chapter_label)
+
+        self.chapterButtonGroup = []
+        for name in self._story_chapter_names:
+            btn = QPushButton(name)
+            btn.setCheckable(True)
+            btn.setStyleSheet("""
+                QPushButton {
+                    background-color: #2e2e2e;
+                    color: #cccccc;
+                    border: 1px solid #444;
+                    border-radius: 4px;
+                    padding: 4px 14px;
+                    font-weight: bold;
+                }
+                QPushButton:hover {
+                    background-color: #3a3a3a;
+                    color: #ffffff;
+                }
+                QPushButton:checked {
+                    background-color: #8e44ad;
+                    color: #ffffff;
+                    border: 1px solid #8e44ad;
+                }
+            """)
+            btn.clicked.connect(lambda checked, n=name: self._on_chapter_button_clicked(n))
+            chapter_bar.addWidget(btn)
+            self.chapterButtonGroup.append(btn)
+
+        chapter_bar.addStretch()
+
+        # Wrap the buttons in a horizontal scroll area
+        chapter_scroll_widget = QWidget()
+        chapter_scroll_widget.setLayout(chapter_bar)
+
+        chapter_scroll = QScrollArea()
+        chapter_scroll.setWidget(chapter_scroll_widget)
+        chapter_scroll.setWidgetResizable(True)
+        chapter_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        chapter_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        chapter_scroll.setFixedHeight(50)
+        chapter_scroll.setStyleSheet("""
+            QScrollArea {
+                border: none;
+                background-color: transparent;
+            }
+            QWidget {
+                background-color: transparent;
+            }
+        """)
+
+        outer_layout.addWidget(chapter_scroll)
+
+        self.nodeListWidget = QTreeWidget()
+        self.nodeListWidget.setColumnCount(3)
+        self.nodeListWidget.setHeaderLabels(["Node", "Type", "Status"])
+        self.nodeListWidget.setColumnWidth(0, 300)
+        self.nodeListWidget.setColumnWidth(1, 110)
+        self.nodeListWidget.setColumnWidth(2, 90)
+        self.nodeListWidget.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        self.nodeListWidget.setRootIsDecorated(False)
+        
+        self.nodeListWidget.setStyleSheet("""
+            QTreeWidget {
+                background-color: #1a1a1a;
+                color: #cccccc;
+                border: 1px solid #444;
+                font-size: 12px;
+            }
+            QTreeWidget::item {
+                padding: 5px;
+                border-bottom: 1px solid #2e2e2e;
+            }
+            QTreeWidget::item:selected {
+                background-color: #8e44ad;
+                color: #ffffff;
+            }
+            QTreeWidget::item:hover {
+                background-color: #2e2e2e;
+            }
+            QHeaderView::section {
+                background-color: #2b2b2b;
+                color: #cccccc;
+                padding: 4px;
+                border: 1px solid #444;
+                font-weight: bold;
+            }
+        """)
+        self.nodeListWidget.itemDoubleClicked.connect(self._on_node_double_clicked)
+        outer_layout.addWidget(self.nodeListWidget)
+
+        self.story_chapters_container.setLayout(outer_layout)
+
+        # Auto-select the first chapter so the screen isn't blank
+        if self._story_chapter_names:
+            self.chapterButtonGroup[0].setChecked(True)
+            self._load_chapter_nodes(self._story_chapter_names[0])
+ 
+
+ 
+    # Helpers!
+ 
+    def _on_chapter_button_clicked(self, chapter_name: str):
+        # Toggle button visual state — uncheck all others
+        for btn in self.chapterButtonGroup:
+            btn.setChecked(btn.text() == chapter_name)
+        self._load_chapter_nodes(chapter_name)
+ 
+    def _load_chapter_nodes(self, chapter_name: str):
+        #Populate the node list and progress bar
+        self.nodeListWidget.clear()
+ 
+        chapter = db_manager.get_story_chapter(chapter_name)
+        if chapter is None:
+            item = QTreeWidgetItem(self.nodeListWidget)
+            item.setText(0, "Chapter not found in database.")
+            return
+ 
+        objectives = chapter.get("objectives", [])
+        total     = len(objectives)
+        completed = sum(1 for o in objectives if o.get("completed", False))
+ 
+        # Update progress bar
+        self.storyProgressBar.setMaximum(max(total, 1))
+        self.storyProgressBar.setValue(completed)
+        self.story_counter_label.setText(f"{completed} / {total}")
+ 
+        for obj in objectives:
+            node_id    = obj.get("id")
+            node_name  = obj.get("name", f"Node {node_id}")
+            node_type  = obj.get("type", "—")
+            is_done    = obj.get("completed", False)
+            is_visible = obj.get("visible", True)
+ 
+            if is_done:
+                status_text  = "Completed"
+                name_color   = "#27ae60"
+            elif not is_visible:
+                status_text  = "Hidden"
+                name_color   = "#555555"
+            else:
+                status_text  = "In Progress"
+                name_color   = "#cccccc"
+ 
+            item = QTreeWidgetItem(self.nodeListWidget)
+            item.setText(1, node_type)
+            item.setText(2, status_text)
+            item.setData(0, Qt.UserRole, node_id)           # stash id for double-click
+            item.setData(0, Qt.UserRole + 1, chapter_name)  # stash chapter name too
+ 
+            # Name widget with double-click hint (mirrors _makeTaskRow)
+            self.nodeListWidget.setItemWidget(item, 0,
+                self._make_node_row(node_name, name_color))
+ 
+            # Colour entire row green when done
+            if is_done:
+                for col in range(3):
+                    item.setForeground(col, QColor("#27ae60"))
+            elif not is_visible:
+                for col in range(3):
+                    item.setForeground(col, QColor("#555555"))
+ 
+    def _make_node_row(self, node_name: str, color: str) -> QWidget:
+        """Inline widget for column 0 — name + subtle hint label."""
+        widget = QWidget()
+        layout = QHBoxLayout()
+        layout.setContentsMargins(2, 2, 2, 2)
+ 
+        label = QLabel(node_name)
+        label.setStyleSheet(f"color: {color};")
+ 
+        hint = QLabel("(double-click to open)")
+        hint.setStyleSheet("color: #555; font-size: 10px;")
+ 
+        layout.addWidget(label)
+        layout.addStretch()
+        layout.addWidget(hint)
+        widget.setLayout(layout)
+        return widget
+ 
+    def _on_node_double_clicked(self, item, column):
+        node_id      = item.data(0, Qt.UserRole)
+        chapter_name = item.data(0, Qt.UserRole + 1)
+        if node_id is None or chapter_name is None:
+            return
+ 
+        dialog = StoryNodeDetailDialog(chapter_name, node_id, parent=self)
+        dialog.chapter_updated.connect(self._on_chapter_updated)
+        dialog.exec_()
+ 
+    def _on_chapter_updated(self, chapter_name: str):
+        """Refresh the node list and progress bar after a node changes."""
+        self._load_chapter_nodes(chapter_name)
+        self._refresh_story_progress_bar(chapter_name)
+ 
+    def _refresh_story_progress_bar(self, chapter_name: str):
+        """Recalculate and push the latest node counts to the progress bar."""
+        chapter = db_manager.get_story_chapter(chapter_name)
+        if chapter is None:
+            return
+        objectives = chapter.get("objectives", [])
+        total     = len(objectives)
+        completed = sum(1 for o in objectives if o.get("completed", False))
+        self.storyProgressBar.setMaximum(max(total, 1))
+        self.storyProgressBar.setValue(completed)
+        self.story_counter_label.setText(f"{completed} / {total}")
+        
     def tasksUi(self):
         self.task_layout = QVBoxLayout()
         self.task_layout.setSpacing(8)
@@ -484,28 +730,11 @@ class UserInterface(QWidget):
 
         self.taskListWidget.setItemWidget(parent, 0, self._makeTaskRow(task_name, status))
 
-        # Objective children to the tasks 
-        for obj in task.get("objectives", []):
-            desc    = obj.get("description") or obj.get("type", "—")
-            target  = obj.get("count")
-            current = obj.get("current_count", 0)
-
-            if target is not None:
-                obj_text = f"  • {desc}  [{current}/{target}]"
-            else:
-                obj_text = f"  • {desc}"
-
-            child = QTreeWidgetItem(parent)
-            child.setText(0, obj_text)
-            color = "#27ae60" if obj.get("completed") else "#888888"
-            child.setForeground(0, QColor(color))
-
     # Task details and completion menu
     def _on_task_double_clicked(self, item, column):
         
         # Ignore clicks on objective rows
-        if item.parent() is not None:
-            return
+
 
         task_name = item.text(4)   # stored in hidden col 4
         if not task_name:

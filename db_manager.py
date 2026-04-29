@@ -222,7 +222,8 @@ def update_objective_progress(task_name: str, objective_id: str, current_count: 
 
 def complete_story_chapter_node(task_name: str, objective_id: str) -> bool:
 
-    db = _get_db() # Establishes DB 
+    db = _get_db() # Establishes DB     
+    objective_id = int(objective_id)
 
     temp_doc = db[STORY_COL].find_one({"name": task_name})
     max_id = max(obj["id"] for obj in temp_doc["objectives"]) # Creates a doc and gets the max number of nodes in the story chapter 
@@ -235,7 +236,7 @@ def complete_story_chapter_node(task_name: str, objective_id: str) -> bool:
         {"$set":{"objectives.$.completed": True }}
     )
 
-    current_index_id = db[STORY_COL].find_one({"name": task_name})["current_id"] # gets out current index ID 
+    current_index_id = db[STORY_COL].find_one({"name": task_name}).get("current_id", 0) # gets out current index ID 
     count = 0 
 
     if(db[STORY_COL].find_one({ "name": task_name, "objectives": { "$elemMatch": {   "id": objective_id,"count": {"$exists": True},"current_count": {"$exists": True}}}})):
@@ -253,12 +254,19 @@ def complete_story_chapter_node(task_name: str, objective_id: str) -> bool:
         {"$set":{"current_id": current_index_id }}
     )
 
-    print(result.modified_count)
+    next_id = int(objective_id) + 1
+    db[STORY_COL].update_one(
+        {"name": task_name, "objectives.id": next_id},
+        {"$set": {"objectives.$.visible": True}}
+    )
+    
     return result.modified_count > 0
     
 
 def reset_story_chapter_node(task_name: str, objective_id: str) -> bool:
     db = _get_db() # Establishes DB 
+    objective_id = int(objective_id)
+
 
     temp_doc = db[STORY_COL].find_one({"name": task_name})
     max_id = max(obj["id"] for obj in temp_doc["objectives"]) # Creates a doc and gets the max number of nodes in the story chapter 
@@ -271,7 +279,7 @@ def reset_story_chapter_node(task_name: str, objective_id: str) -> bool:
         {"$set":{"objectives.$.completed": False }}
     )
 
-    current_index_id = db[STORY_COL].find_one({"name": task_name})["current_id"] # gets out current index ID 
+    current_index_id = db[STORY_COL].find_one({"name": task_name}).get("current_id", 0) # gets out current index ID 
 
     if(db[STORY_COL].find_one({ "name": task_name, "objectives": { "$elemMatch": {   "id": objective_id,"count": {"$exists": True},"current_count": {"$exists": True}}}})):
             count_doc = db[STORY_COL].find_one({"name": task_name},{"objectives": {"$elemMatch": {"id": objective_id}}}) 
@@ -286,12 +294,33 @@ def reset_story_chapter_node(task_name: str, objective_id: str) -> bool:
         {"$set":{"current_id": current_index_id }}
     )
 
-    print(result.modified_count)
+
+    next_id = int(objective_id) + 1
+    db[STORY_COL].update_one(
+        {"name": task_name, "objectives.id": next_id},
+        {"$set": {"objectives.$.visible": False}}
+    )
+    
     return result.modified_count > 0
 
+# Dammit why didnt i think to make helpers earlier t-t thats 2 hours not used efficiently  
 
+def get_story_chapter(chapter_name: str) -> dict | None: # Helper to get the story chapter 
+    db = _get_db()
+    return db[STORY_COL].find_one({"name": chapter_name})
 
-
+def save_story_node_progress(chapter_name: str, node_id: int, current_count: int) -> bool:
+    # Update current_count for a specific story node 
+    db = _get_db()
+    result = db[STORY_COL].update_one(
+        {
+            "name": chapter_name,
+            "objectives.id": node_id,
+            "objectives.count": {"$exists": True}  # only update nodes that actually have a count
+        },
+        {"$set": {"objectives.$.current_count": current_count}}
+    )
+    return result.modified_count > 0
 
 
 def complete_task(task_name: str) -> bool:
