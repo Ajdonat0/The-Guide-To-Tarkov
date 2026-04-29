@@ -310,18 +310,20 @@ def get_story_chapter(chapter_name: str) -> dict | None: # Helper to get the sto
     return db[STORY_COL].find_one({"name": chapter_name})
 
 def save_story_node_progress(chapter_name: str, node_id: int, current_count: int) -> bool:
-    # Update current_count for a specific story node 
     db = _get_db()
     result = db[STORY_COL].update_one(
         {
             "name": chapter_name,
-            "objectives.id": node_id,
-            "objectives.count": {"$exists": True}  # only update nodes that actually have a count
+            "objectives": {
+                "$elemMatch": {
+                    "id": node_id,
+                    "current_count": {"$exists": True}
+                }
+            }
         },
         {"$set": {"objectives.$.current_count": current_count}}
     )
     return result.modified_count > 0
-
 
 def complete_task(task_name: str) -> bool:
     #Mark a task as Completed and mark all its objrctives as completed then unlock any tasks whose prerequisites are now filled 
@@ -407,6 +409,10 @@ def get_stats() -> dict:
     kappa_tasks      = db[CLIENT_COL].count_documents({"kappaRequired": True})
     kappa_completed  = db[CLIENT_COL].count_documents({"kappaRequired": True, "status": "Completed"})
 
+    story = db[STORY_COL].find_one({"name": "Tour"})
+    total_nodes = len(story["objectives"])
+    nodes_completed = sum(1 for obj in story["objectives"] if obj["completed"] == True)
+
     #Count objectives
     pipeline = [
         {"$unwind": "$objectives"},
@@ -427,6 +433,8 @@ def get_stats() -> dict:
         "kappa_completed":  kappa_completed,
         "total_objectives": total_obj,
         "completed_objectives": completed_obj,
+        "total_nodes": total_nodes,
+        "completed_nodes": nodes_completed
     }
 
 
@@ -460,7 +468,7 @@ DEFAULT_USER = {
     "prestige":   0,                  # 0 = no prestige increments increases by user
     "ending":     1,                  # 1-4 matching ENDINGS mentioned above
     "traders": {t: 1 for t in TRADERS},   # loyalty level 1-4 per trader
-    "edition": 1,
+    "edition": "Standard",
 }
 
 # Fetches the user information as a document or makes one for the first time 
@@ -483,7 +491,7 @@ def save_user(
     prestige:  int,
     ending:    int,
     traders:   dict,
-    edition:   int,
+    edition:   str,
 ) -> bool:
 
     db = _get_db()
@@ -496,7 +504,7 @@ def save_user(
             "prestige": max(0, int(prestige)),
             "ending":   max(1, min(int(ending), 4)),
             "traders":  {t: max(1, min(int(traders.get(t, 1)), 4)) for t in TRADERS},
-            "edition": max(1, min(int(edition), 6)),
+            "edition":  edition 
         }},
         upsert=True,
     )

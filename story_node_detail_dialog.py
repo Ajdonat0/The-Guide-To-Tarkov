@@ -298,19 +298,24 @@ class StoryNodeDetailDialog(QDialog):
 
     
     def _save_progress(self):
-        if self.spinbox is None or self.save_btn is None:
+        if self.spinbox is None:
             return
-        success = db_manager.save_story_node_progress(
-            self.chapter_name, self.node_id, self.spinbox.value()
-        )
+        
+        current_value = self.spinbox.value()
+        success = db_manager.save_story_node_progress(self.chapter_name, self.node_id, current_value)
+
+        
         if success:
             self.chapter_updated.emit(self.chapter_name)
+            
+  
         # Visual feedback regardless of success
         original_text = self.save_btn.text()
         self.save_btn.setText("Saved ✔")
         QTimer.singleShot(1500, lambda: self.save_btn.setText(original_text))
 
     def _complete_node(self):
+        
         #marks trhe node as complete in the db and if there are spinboxes sets them to their max 
         success = db_manager.complete_story_chapter_node(
             self.chapter_name, str(self.node_id)
@@ -325,7 +330,9 @@ class StoryNodeDetailDialog(QDialog):
                 self.spinbox.setValue(self.spinbox.maximum())
                 self.spinbox.setEnabled(False)
 
+
             self.chapter_updated.emit(self.chapter_name)
+        
 
     def _reset_node(self):
         #resets the node in the DB along with the values of the spinbox 

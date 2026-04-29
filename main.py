@@ -243,10 +243,11 @@ class UserInterface(QWidget):
         ending_label = QLabel("Ending Progression")
         ending_label.setAlignment(Qt.AlignCenter)
         self.endingProgressBar = QProgressBar()
-        self.endingProgressBar.setRange(0, 100)
-        self.endingProgressBar.setValue(60) #Replaced with dataase value 
+        self.endingProgressBar.setRange(0, 26)
+        self.endingProgressBar.setValue(0)
         ending_counter = QLabel(f"{self.endingProgressBar.value()} / {self.endingProgressBar.maximum()}")
         ending_counter.setAlignment(Qt.AlignCenter)
+        self.ending_counter_label = ending_counter
         ending_section.addWidget(ending_label)
         ending_section.addWidget(self.endingProgressBar)
         ending_section.addWidget(ending_counter)
@@ -300,6 +301,13 @@ class UserInterface(QWidget):
             f"{stats['kappa_completed']} / {stats['kappa_tasks']}"
         )
 
+        self.endingProgressBar.setMaximum(stats["total_nodes"])
+        self.endingProgressBar.setValue(stats["completed_nodes"])
+        self.ending_counter_label.setText(
+            f"{stats["completed_nodes"]} / {stats["total_nodes"]}"
+        )
+
+
             # Mirror to Tasks screen progress bars too
         self.taskScreenProgressBar.setMaximum(max(stats["total_tasks"], 1))
         self.taskScreenProgressBar.setValue(stats["completed_tasks"])
@@ -308,6 +316,9 @@ class UserInterface(QWidget):
         self.taskKappaProgressBar.setMaximum(max(stats["kappa_tasks"], 1))
         self.taskKappaProgressBar.setValue(stats["kappa_completed"])
         self.taskScreen_kappa_label.setText(f"{stats['kappa_completed']} / {stats['kappa_tasks']}")
+
+  
+
         
 
     def storyChaptersUi(self):
@@ -481,7 +492,9 @@ class UserInterface(QWidget):
         self.storyProgressBar.setMaximum(max(total, 1))
         self.storyProgressBar.setValue(completed)
         self.story_counter_label.setText(f"{completed} / {total}")
- 
+
+
+
         for obj in objectives:
             node_id    = obj.get("id")
             node_name  = obj.get("name", f"Node {node_id}")
@@ -549,6 +562,7 @@ class UserInterface(QWidget):
         """Refresh the node list and progress bar after a node changes."""
         self._load_chapter_nodes(chapter_name)
         self._refresh_story_progress_bar(chapter_name)
+        
  
     def _refresh_story_progress_bar(self, chapter_name: str):
         """Recalculate and push the latest node counts to the progress bar."""
@@ -561,6 +575,7 @@ class UserInterface(QWidget):
         self.storyProgressBar.setMaximum(max(total, 1))
         self.storyProgressBar.setValue(completed)
         self.story_counter_label.setText(f"{completed} / {total}")
+        self._refresh_dashboard_stats()
         
     def tasksUi(self):
         self.task_layout = QVBoxLayout()
@@ -843,7 +858,7 @@ class UserInterface(QWidget):
         # Prestige saving 
         row1.addWidget(QLabel("Prestige:"))
         self.userPrestigeSpin = QSpinBox()
-        self.userPrestigeSpin.setRange(0, 99)
+        self.userPrestigeSpin.setRange(0, 6)
         self.userPrestigeSpin.setStyleSheet(FIELD_STYLE)
         self.userPrestigeSpin.setFixedWidth(60)
         row1.addWidget(self.userPrestigeSpin)
@@ -859,17 +874,33 @@ class UserInterface(QWidget):
         self.userFactionCombo.setFixedWidth(100)
         row2.addWidget(self.userFactionCombo)
         row2.addSpacing(20)
+
         row2.addWidget(QLabel("Target Ending:"))
         self.userEndingCombo = QComboBox()
-
         for k, v in ENDINGS.items():
             self.userEndingCombo.addItem(f"{k} — {v}", k)
 
         self.userEndingCombo.setStyleSheet(FIELD_STYLE)
-        self.userEndingCombo.setFixedWidth(220)
+        self.userEndingCombo.setFixedWidth(150)
         row2.addWidget(self.userEndingCombo)
         row2.addStretch()
         self.user_layout.addLayout(row2)
+        row2.addSpacing(20)
+    
+
+        #User Edition saving 
+       
+        row2.addWidget(QLabel("Game Edition:"))
+        self.userEditionCombo = QComboBox()
+        self.userEditionCombo.setFixedWidth(160)
+        self.userEditionCombo.addItems(["Standard", "Left behind", "Prepare for Escape", "Edge of Darkness", "Unheard", "EOD and Unheard"])
+        self.userEditionCombo.setStyleSheet(FIELD_STYLE)
+        row2.addWidget(self.userEditionCombo)
+        
+       
+        
+        
+    
 
         # Trader loyalty levels 
         self.user_layout.addSpacing(6)
@@ -969,6 +1000,11 @@ class UserInterface(QWidget):
         if idx >= 0:
             self.userFactionCombo.setCurrentIndex(idx)
 
+        edition = user.get("edition", "Standard")
+        idx = self.userEditionCombo.findText(edition)
+        if idx >= 0:
+            self.userEditionCombo.setCurrentIndex(idx)
+
         ending = user.get("ending", 1)
         for i in range(self.userEndingCombo.count()):
             if self.userEndingCombo.itemData(i) == ending:
@@ -990,7 +1026,9 @@ class UserInterface(QWidget):
             prestige = self.userPrestigeSpin.value(),
             ending   = self.userEndingCombo.currentData(),
             traders  = traders,
+            edition  = self.userEditionCombo.currentText()
         )
+        print(str(self.userEditionCombo.currentText()))
         self._update_level_display(self.userLevelSpin.value())
         self.userSaveStatus.setText("Saved ✔")
         from PyQt5.QtCore import QTimer
