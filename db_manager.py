@@ -13,6 +13,10 @@ DB_NAME     = "guide_to_tarkov"
 MASTER_COL  = "tasks_master"
 CLIENT_COL  = "tasks_client"
 USER_COL    = "user_profile"
+STORY_COL    = "story_chapters"
+
+
+
 #API Link 
 TARKOV_API  = "https://api.tarkov.dev/graphql"
 
@@ -200,6 +204,11 @@ def get_task(task_name: str) -> dict | None:
     db = _get_db()
     return db[CLIENT_COL].find_one({"_id": task_name})
 
+def get_task(task_name: str) -> dict | None:
+    #Fetch a single client task by name
+    db = _get_db()
+    return db[CLIENT_COL].find_one({"_id": task_name})
+
 
 def update_objective_progress(task_name: str, objective_id: str, current_count: int) -> bool:
     #Set the current_count for a specific objective inside a task.
@@ -209,6 +218,80 @@ def update_objective_progress(task_name: str, objective_id: str, current_count: 
         {"$set": {"objectives.$.current_count": current_count}}
     )
     return result.modified_count > 0
+
+
+def complete_story_chapter_node(task_name: str, objective_id: str) -> bool:
+
+    db = _get_db() # Establishes DB 
+
+    temp_doc = db[STORY_COL].find_one({"name": task_name})
+    max_id = max(obj["id"] for obj in temp_doc["objectives"]) # Creates a doc and gets the max number of nodes in the story chapter 
+
+    if (int(objective_id) > max_id or int(objective_id) < 0 ): # if the inputed value is not within the node ids then it just returns false 
+        return False 
+
+    result =db[STORY_COL].update_one(
+        { "name": task_name, "objectives.id": objective_id},   # Updates the completed boolean under the node
+        {"$set":{"objectives.$.completed": True }}
+    )
+
+    current_index_id = db[STORY_COL].find_one({"name": task_name})["current_id"] # gets out current index ID 
+    count = 0 
+
+    if(db[STORY_COL].find_one({ "name": task_name, "objectives": { "$elemMatch": {   "id": objective_id,"count": {"$exists": True},"current_count": {"$exists": True}}}})):
+            count_doc = db[STORY_COL].find_one({"name": task_name},{"objectives": {"$elemMatch": {"id": objective_id}}}) 
+
+            if count_doc and count_doc.get("objectives"):
+             count = count_doc["objectives"][0].get("count")    # gets the value of count which is the max value of current count needed. 
+
+             db[STORY_COL].update_one({"name": task_name, "objectives.id": objective_id},
+                                 {"$set":{"objectives.$.current_count": count}})               # sets the values of CC to C
+        
+    current_index_id += 1. # Updates the index_id and writes it 
+    db[STORY_COL].update_one(
+        { "name": task_name},
+        {"$set":{"current_id": current_index_id }}
+    )
+
+    print(result.modified_count)
+    return result.modified_count > 0
+    
+
+def reset_story_chapter_node(task_name: str, objective_id: str) -> bool:
+    db = _get_db() # Establishes DB 
+
+    temp_doc = db[STORY_COL].find_one({"name": task_name})
+    max_id = max(obj["id"] for obj in temp_doc["objectives"]) # Creates a doc and gets the max number of nodes in the story chapter 
+
+    if (int(objective_id) > max_id or int(objective_id) < 0 ): # if the inputed value is not within the node ids then it just returns false 
+        return False 
+
+    result =db[STORY_COL].update_one(
+        { "name": task_name, "objectives.id": objective_id},   # Updates the completed boolean under the node
+        {"$set":{"objectives.$.completed": False }}
+    )
+
+    current_index_id = db[STORY_COL].find_one({"name": task_name})["current_id"] # gets out current index ID 
+
+    if(db[STORY_COL].find_one({ "name": task_name, "objectives": { "$elemMatch": {   "id": objective_id,"count": {"$exists": True},"current_count": {"$exists": True}}}})):
+            count_doc = db[STORY_COL].find_one({"name": task_name},{"objectives": {"$elemMatch": {"id": objective_id}}}) 
+
+            if count_doc and count_doc.get("objectives"):
+             db[STORY_COL].update_one({"name": task_name, "objectives.id": objective_id},
+                                 {"$set":{"objectives.$.current_count": 0}})               # sets the values of CC to C
+        
+    current_index_id -= 1. # Updates the index_id and writes it 
+    db[STORY_COL].update_one(
+        { "name": task_name},
+        {"$set":{"current_id": current_index_id }}
+    )
+
+    print(result.modified_count)
+    return result.modified_count > 0
+
+
+
+
 
 
 def complete_task(task_name: str) -> bool:
@@ -227,6 +310,26 @@ def complete_task(task_name: str) -> bool:
         unlock_newly_available_tasks(db)
         return True
     return False
+
+
+def reset_task(task_name: str) -> bool:
+    #Mark a task as Completed and mark all its objrctives as completed then unlock any tasks whose prerequisites are now filled 
+    db = _get_db()
+    result = db[CLIENT_COL].update_one(
+        {"_id": task_name},
+        {
+            "$set": {
+                "status": "Available",
+                "objectives.$[].completed": False
+            }
+        }
+    )
+    if result.modified_count > 0:
+        unlock_newly_available_tasks(db)
+        return True
+    return False
+
+
 
 
 def unlock_newly_available_tasks(db=None) -> list:
@@ -340,6 +443,8 @@ def get_user() -> dict:
         db[USER_COL].insert_one(DEFAULT_USER.copy())
         doc = db[USER_COL].find_one({"_id": "client"})
     return doc
+
+
 
 #Saves the data of the user 
 def save_user(

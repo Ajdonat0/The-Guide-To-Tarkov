@@ -58,6 +58,21 @@ class TaskDetailDialog(QDialog):
             background-color: #555;
             color: #888;
         }
+        }
+        QPushButton#reset_btn {
+            background-color: #c4a456;
+            color: #000000;
+            font-weight: bold;
+            border-radius: 4px;
+            padding: 6px 18px;
+        }
+        QPushButton#reset_btn:hover {
+            background-color: #d4b466;
+        }
+        QPushButton#reset_btn:disabled {
+            background-color: #555;
+            color: #888;
+        }
         QPushButton#save_btn {
             background-color: #2980b9;
             color: #ffffff;
@@ -91,7 +106,7 @@ class TaskDetailDialog(QDialog):
 
         self._task = db_manager.get_task(task_name)
         if self._task is None:
-            # Fallback — shouldn't happen in normal usage
+            # Fallback
             QLabel("Task not found.", self).setGeometry(10, 10, 300, 30)
             return
 
@@ -175,7 +190,7 @@ class TaskDetailDialog(QDialog):
         scroll.setWidget(scroll_contents)
         root_layout.addWidget(scroll)
 
-        # Save and Mark Complete Buttons 
+        # Save and Mark Complete and Reset Buttons 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
 
@@ -186,6 +201,15 @@ class TaskDetailDialog(QDialog):
         self.complete_btn = QPushButton("Mark Complete")
         self.complete_btn.setObjectName("complete_btn")
         self.complete_btn.clicked.connect(self._mark_complete)
+
+        self.reset_btn = QPushButton("Reset Task")
+        self.reset_btn.setObjectName("reset_btn")
+        self.reset_btn.clicked.connect(self._reset_task)
+        self.reset_btn.setEnabled(True)
+    
+       
+
+
         # Disable if already completed OR if prerequisites aren't all done yet
         prereqs_met = all(
             (db_manager.get_task(p) or {}).get("status") == "Completed"
@@ -201,6 +225,7 @@ class TaskDetailDialog(QDialog):
 
         btn_row.addWidget(self.save_btn)
         btn_row.addWidget(self.complete_btn)
+        btn_row.addWidget(self.reset_btn)
         btn_row.addStretch()
         btn_row.addWidget(close_btn)
 
@@ -306,4 +331,26 @@ class TaskDetailDialog(QDialog):
                         sb = self.spinboxes[obj_id]
                         sb.setValue(sb.maximum())
                         sb.setEnabled(False)
+            self._save_progress()
             self.task_updated.emit(self.task_name)
+            self.reset_btn.setEnabled(True)
+
+    def _reset_task(self):
+        #Marks task as completed saves it to the DB and disables the buttons 
+        success = db_manager.reset_task(self.task_name)
+        if success:
+            print("test")
+            self.reset_btn.setEnabled(False)
+            self.reset_btn.setText("Reset X")
+            # Set all spinboxes to their minimum
+            task = db_manager.get_task(self.task_name)
+            
+           
+            for obj in task.get("objectives", []):
+               obj_id = obj.get("id")
+               if obj_id and obj_id in self.spinboxes:
+                  sb = self.spinboxes[obj_id]
+                  sb.setValue(sb.minimum())
+                  sb.setEnabled(False)
+        self._save_progress()
+        self.task_updated.emit(self.task_name)
